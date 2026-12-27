@@ -1,4 +1,4 @@
-const CACHE = "financas-v7";
+const CACHE = "financas-v8";
 const SHELL = ["./", "index.html", "style.css", "app.js", "extras.js", "vendor/supabase.js", "icon-192.png", "icon-512.png", "config.js", "manifest.json"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", e => {

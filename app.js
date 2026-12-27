@@ -12,6 +12,8 @@ const CATS_IN = ["Salário", "Extra", "Outros"];
 const METHODS = ["Pix", "Cartão Bradesco", "Cartão Nubank", "Cartão (outro)", "Boleto", "Débito", "Dinheiro"];
 const PALETTE = ["#820AD1", "#21C25E", "#F5A524", "#E5484D", "#3B82F6", "#14B8A6", "#EC4899", "#8B5CF6", "#64748B", "#F97316", "#0EA5E9", "#84CC16", "#A855F7"];
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const TRANSP = { aviao: ["✈️", "Avião"], onibus: ["🚌", "Ônibus"], moto: ["🏍️", "Moto"], carro: ["🚗", "Carro"] };
+const tIco = t => (TRANSP[t.transport] || ["✈️"])[0];
 const TCATS = ["Combustível", "Hospedagem", "Alimentação", "Passeios", "Compras", "Pedágio", "Transporte", "Outros"];
 const KINDS = { reserva: "Reserva de emergência", familia: "Fundo da família", anual: "Metas do ano" };
 
@@ -38,7 +40,7 @@ function mlabel(m) { const [y, mo] = m.split("-").map(Number); return MESES[mo -
 const uname = () => (S.user?.user_metadata?.name || (S.user?.email || "?").split("@")[0]).trim();
 const brl = v => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const ptErr = m => { m = String(m || ""); const R = [[/Invalid login credentials/i, "E-mail ou senha incorretos."], [/Email not confirmed/i, "Confirme seu e-mail antes de entrar."], [/already registered|already been registered/i, "Esse e-mail já tem conta. Use Entrar."], [/at least \d+ characters|weak password|Password should/i, "Senha fraca. Use pelo menos 8 caracteres."], [/rate limit|too many/i, "Muitas tentativas. Aguarde alguns minutos."], [/Failed to fetch|NetworkError|Load failed/i, "Sem conexão com a internet."], [/ref_month|PGRST204|42703/i, "Falta rodar um arquivo SQL no Supabase (schema_v3, v4, v5 ou v6)."], [/does not exist|42P01|PGRST205/i, "Falta rodar um arquivo SQL no Supabase (schema_v4 ou v5)."], [/muitas tentativas/i, "Muitas tentativas de código. Aguarde 15 minutos."]]; for (const [re, t] of R) if (re.test(m)) return t; return m; };
+const ptErr = m => { m = String(m || ""); const R = [[/Invalid login credentials/i, "E-mail ou senha incorretos."], [/Email not confirmed/i, "Confirme seu e-mail antes de entrar."], [/already registered|already been registered/i, "Esse e-mail já tem conta. Use Entrar."], [/at least \d+ characters|weak password|Password should/i, "Senha fraca. Use pelo menos 8 caracteres."], [/rate limit|too many/i, "Muitas tentativas. Aguarde alguns minutos."], [/Failed to fetch|NetworkError|Load failed/i, "Sem conexão com a internet."], [/ref_month|transport|PGRST204|42703/i, "Falta rodar um arquivo SQL no Supabase (schema_v3 a v8)."], [/does not exist|42P01|PGRST205/i, "Falta rodar um arquivo SQL no Supabase (schema_v4 ou v5)."], [/muitas tentativas/i, "Muitas tentativas de código. Aguarde 15 minutos."]]; for (const [re, t] of R) if (re.test(m)) return t; return m; };
 function toast(t) { const e = document.getElementById("toast"); e.textContent = t; e.classList.add("show"); setTimeout(() => e.classList.remove("show"), 2800); }
 function addMonths(iso, n) {
   const [y, m, d] = iso.split("-").map(Number), t = new Date(y, m - 1 + n, 1), last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
@@ -66,6 +68,13 @@ function stats(m) {
 
 /* ---------- janela (bottom sheet) ---------- */
 window.addEventListener("popstate", () => { ["ov", "rep", "um"].forEach(i => { const e = document.getElementById(i); if (e) e.remove(); }); });
+function maskMoney(el) {
+  const d = el.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 12);
+  if (!d) { el.value = ""; return; }
+  const c = d.padStart(3, "0"), int = c.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, "."), v = "R$ " + int + "," + c.slice(-2);
+  el.value = v; try { el.setSelectionRange(v.length, v.length); } catch (_) {}
+}
+document.addEventListener("input", e => { if (e.target && e.target.classList && e.target.classList.contains("money")) maskMoney(e.target); }, true); // antes dos oninput, para a previa ler o valor ja formatado
 function sheet(title, body, ready) {
   closeSheet(); if (!(history.state && history.state.sh)) history.pushState({ sh: 1 }, "");
   const d = document.createElement("div"); d.id = "ov";
@@ -73,6 +82,7 @@ function sheet(title, body, ready) {
   document.body.appendChild(d);
   d.onclick = e => { if (e.target === d) closeSheet(); };
   document.getElementById("shx").onclick = closeSheet;
+  d.querySelectorAll("input.money").forEach(el => { if (el.value) { const n = parseMoney(el.value); el.value = n > 0 ? "R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ""; } });
   ready && ready(d);
 }
 function closeSheet() { const o = document.getElementById("ov"); if (o) o.remove(); }
@@ -380,7 +390,7 @@ const dmy = d => d ? d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4) 
 function tripsHtml() {
   const miss = S.tripsErr ? '<div class="hint" style="color:var(--red)">Falta rodar o arquivo schema_v4.sql no Supabase para usar as viagens.</div>' : "";
   return `<div class="card"><h3>Minhas viagens <small>${S.trips.length}</small></h3>${miss}${S.trips.map(t => { const tot = tripTotal(t.id), n = S.texp.filter(e => e.trip_id === t.id).length, per = t.start_date ? dmy(t.start_date) + (t.end_date ? " a " + dmy(t.end_date) : "") : "sem data";
-    return `<div class="tx" style="cursor:pointer" data-act="opentrip" data-id="${t.id}"><div class="ico">✈️</div><div class="d"><b>${esc(t.name)}</b><small>${per} · ${n} despesa(s)${+t.budget > 0 ? " · orçamento " + brl(t.budget) : ""}</small></div><div class="v">${brl(tot)}</div></div>`; }).join("") || '<div class="empty">Nenhuma viagem cadastrada.</div>'}
+    return `<div class="tx" style="cursor:pointer" data-act="opentrip" data-id="${t.id}"><div class="ico">${tIco(t)}</div><div class="d"><b>${esc(t.name)}</b><small>${per} · ${n} despesa(s)${+t.budget > 0 ? " · orçamento " + brl(t.budget) : ""}</small></div><div class="v">${brl(tot)}</div></div>`; }).join("") || '<div class="empty">Nenhuma viagem cadastrada.</div>'}
   <button class="btn" data-act="newtrip">+ Nova viagem</button></div>`;
 }
 function viewTrip() {
@@ -390,8 +400,8 @@ function viewTrip() {
   const cats = Object.entries(by).sort((a, c) => c[1] - a[1]);
   const grp = {}; ex.forEach(e => (grp[e.date || "0"] = grp[e.date || "0"] || []).push(e));
   const keys = Object.keys(grp).sort((a, c) => a === "0" ? 1 : c === "0" ? -1 : a.localeCompare(c));
-  const hero = topHero(`<div class="bal" style="margin-top:14px"><small>✈️ ${esc(t.name)}</small><b>${brl(tot)}</b></div>
-  <div class="pill-row"><span class="pill">🧾 <b>${ex.length}</b> despesas</span>${dias ? `<span class="pill">📅 média/dia <b>${brl(totD / dias)}</b></span>` : ""}${b > 0 ? `<span class="pill">${tot > b ? "⚠️ estourou" : "💚 resta"} <b>${brl(Math.abs(b - tot))}</b></span>` : ""}</div>`, true);
+  const hero = topHero(`<div class="bal" style="margin-top:14px"><small>${tIco(t)} ${esc(t.name)}</small><b>${brl(tot)}</b></div>
+  <div class="pill-row">${TRANSP[t.transport] ? `<span class="pill">${TRANSP[t.transport][0]} <b>${TRANSP[t.transport][1]}</b></span>` : ""}<span class="pill">🧾 <b>${ex.length}</b> ${ex.length === 1 ? "despesa" : "despesas"}</span>${dias ? `<span class="pill">📅 média/dia <b>${brl(totD / dias)}</b></span>` : ""}${b > 0 ? `<span class="pill">${tot > b ? "⚠️ estourou" : "💚 resta"} <b>${brl(Math.abs(b - tot))}</b></span>` : ""}</div>`, true);
   return hero + `<div class="wrap up s"><div class="card" style="display:flex;gap:8px"><button class="btn sec" style="margin:0" data-act="closetrip">← Viagens</button><button class="btn" style="margin:0" data-act="newexp">+ Despesa</button></div>
   ${t.notes ? `<div class="card"><small style="color:var(--mut)">${esc(t.notes)}</small></div>` : ""}
   ${cats.length ? `<div class="card"><h3>Por categoria</h3>${cats.map(([c, v], i) => `<div class="cat"><div class="t"><span>${ICON[c] || "📦"} ${esc(c)}</span><b>${brl(v)}</b></div><div class="track"><i style="width:${v / tot * 100}%;background:${PALETTE[i % PALETTE.length]}"></i></div></div>`).join("")}</div>` : ""}
@@ -401,17 +411,21 @@ function viewTrip() {
 function tripSheet(t) {
   const edit = !!t;
   sheet(edit ? "Editar viagem" : "Nova viagem", `<label>Nome da viagem</label><input id="t-n" placeholder="ex: Praia em janeiro" value="${esc(t?.name || "")}">
+  <label>Como vai viajar</label><div class="tr" id="t-tr">${Object.entries(TRANSP).map(([k, [i, n]]) => `<button type="button" class="${t?.transport === k ? "on" : ""}" data-k="${k}" aria-pressed="${t?.transport === k}"><span>${i}</span>${n}</button>`).join("")}</div>
   <label>Observação (opcional)</label><input id="t-o" placeholder="ex: roteiro, hospedagem" value="${esc(t?.notes || "")}">
   <label>Início (opcional)</label><input id="t-i" type="date" value="${t?.start_date || ""}">
   <label>Fim (opcional)</label><input id="t-f" type="date" value="${t?.end_date || ""}">
   <label>Orçamento (opcional)</label><input class="money" id="t-b" inputmode="decimal" placeholder="R$ 0,00" value="${edit && +t.budget ? String(t.budget).replace(".", ",") : ""}">
   <button class="btn" id="t-s">Salvar</button>${edit ? '<button class="btn del" id="t-x">Excluir viagem e despesas</button>' : ""}`, () => {
+    let tk = t?.transport || "";
+    $("t-tr").onclick = e => { const b = e.target.closest("button[data-k]"); if (!b) return; tk = tk === b.dataset.k ? "" : b.dataset.k; $("t-tr").querySelectorAll("button").forEach(x => { x.classList.toggle("on", x.dataset.k === tk); x.setAttribute("aria-pressed", x.dataset.k === tk); }); };
     $("t-s").onclick = async () => {
       const row = { name: $("t-n").value.trim(), notes: $("t-o").value.trim(), start_date: $("t-i").value || null, end_date: $("t-f").value || null, budget: parseMoney($("t-b").value) };
+      if (tk || t?.transport) row.transport = tk || null;
       if (!row.name) return toast("Informe o nome da viagem.");
       if (edit) { if (await run(sb.from("trips").update(row).eq("id", t.id), "Salvo")) { closeSheet(); refresh(); } return; }
       const { data, error } = await sb.from("trips").insert({ ...row, household_id: S.hid }).select().single();
-      if (error) return toast("Erro: " + error.message);
+      if (error) return toast("Erro: " + ptErr(error.message));
       closeSheet(); S.sub = "trips"; S.trip = data.id; refresh();
     };
     if (edit) $("t-x").onclick = async () => { if (confirm("Excluir a viagem e todas as despesas dela? Não dá para desfazer.") && await run(sb.from("trips").delete().eq("id", t.id), "Excluída")) { closeSheet(); S.trip = null; refresh(); } };
@@ -486,11 +500,21 @@ function viewChallenge() {
   <div class="pill-row"><span class="pill">🎯 de <b>${brl(t)}</b></span><span class="pill">✔️ <b>${mk.size}</b> de ${n}</span>${st ? `<span class="pill">${st}</span>` : ""}</div>
   <div class="meter"><i style="width:${t > 0 ? Math.min(100, sv / t * 100) : 0}%"></i></div><div class="meter-l">${t > 0 ? Math.round(sv / t * 100) : 0}% · faltam ${brl(Math.max(0, t - sv))}${pace ? " · " + pace : ""}</div>`, true);
   const cells = Array.from({ length: n }, (_, k) => {
-    const i = k + 1, on = mk.has(i), lab = c.model === "base" ? `<b>${i}</b><small>${brl(chVal(c, i)).replace(/\s/g, "")}</small>` : c.model === "numeros" ? `<b>${i}</b>` : `<b>${i}</b><small>${unit === "Dia" ? "dia" : unit === "Semana" ? "sem" : "mês"}</small>`;
+    const i = k + 1, on = mk.has(i), lab = c.model === "base" ? `<b>${i}</b><small>${brl(chVal(c, i)).replace(/\s/g, "")}</small>` : c.model === "numeros" ? `<b>${i}</b><small>R$${i}</small>` : `<b>${i}</b><small>${unit === "Dia" ? "dia" : unit === "Semana" ? "sem" : "mês"}</small>`;
     const mm = on ? mkm.get(i) : null, other = on && mm && mm.user_id && S.user && mm.user_id !== S.user.id && casa(c);
     return can ? `<button class="cn ${on ? (other ? "on o2" : "on") : ""}" data-act="mark" data-s="${i}" aria-pressed="${on}" aria-label="${num ? "Número " : unit + " "}${i}${on ? ", marcado" : ""}">${lab}</button>` : `<div class="cn ${on ? "on" : ""}">${lab}</div>`;
   }).join("");
+  let plan = "";
+  if (months > 0 && t > 0) {
+    const u = num ? (c.period || "sem") : c.model === "fixo" ? (c.period || "mes") : "mes", per = { dia: months * 30.4375, sem: months * 52 / 12, mes: months }[u], nm = { dia: "dia", sem: "semana", mes: "mês" }[u];
+    const sd = new Date((c.start_date || today()) + "T00:00:00"), f = Math.max(0, Math.min(1, (new Date() - sd) / 86400000 / (months * 30.4375))), ideal = r2(t * f), dif = r2(sv - ideal);
+    plan = `<div class="card plan"><h3>Quanto guardar<small>${num ? "número = valor em R$" : ""}</small></h3>
+    <div class="pl"><span>Média por ${nm}</span><b>${brl(t / per)}</b></div>
+    ${f > 0 ? `<div class="pl"><span>Até hoje o ideal é ter</span><b>${brl(ideal)}</b></div><div class="pl"><span>Você tem</span><b>${brl(sv)}</b></div><div class="pl ${dif >= 0 ? "g" : "r"}"><span>${dif >= 0 ? "Adiantado em" : "Falta para ficar em dia"}</span><b>${brl(Math.abs(dif))}</b></div>` : `<div class="hint" style="margin:6px 0 0">O desafio começa em ${dmy(c.start_date)}.</div>`}
+    ${num ? `<div class="hint" style="margin:8px 0 0">Dica: ${chPace(n, months, u)} para terminar no prazo. Os números maiores valem mais, então vá intercalando.</div>` : ""}</div>`;
+  }
   return hero + `<div class="wrap up s"><div class="card" style="display:flex;gap:8px"><button class="btn sec" style="margin:0" data-act="chclose">← Desafios</button>${can ? '<button class="btn" style="margin:0" data-act="marknext">Marcar o próximo</button>' : ""}</div>
+  ${plan}
   <div class="card"><h3>${num ? "Cartela" : unit === "Dia" ? "Dias" : unit === "Semana" ? "Semanas" : "Meses"}<small>${can ? "toque para marcar ou desmarcar" : "só " + esc(c.owner_name || "o dono") + " marca"}</small></h3>${casa(c) ? chWho(c) : ""}<div class="cgrid">${cells}</div></div>
   ${own ? `<div class="card"><button class="btn sec" data-act="edch" data-id="${c.id}" style="margin-top:0">✎ Renomear ou excluir</button></div>` : ""}
   <div class="hint" style="padding:0 6px 10px">O app só registra o que você guardou. O dinheiro fica na sua conta ou investimento.</div></div>`;
@@ -568,7 +592,7 @@ async function exportData() {
     "Contas fixas": rec.map(r => ({ "Nome": r.name, "Valor": num(r.amount), "Dia do vencimento": r.due_day, "Categoria": r.category, "Ativa": sn(r.active) })),
     "Metas": goals.map(g => ({ "Grupo": KINDS[g.kind] || g.kind, "Nome": g.name, "Valor da meta": num(g.target), "Guardado": num(g.saved) })),
     "Projetos": proj.map(p => ({ "Nome": p.name, "Categoria": p.category, "Custo estimado": num(p.cost), "Concluído": sn(p.done) })),
-    "Viagens": trips.map(t => ({ "Viagem": t.name, "Observação": t.notes || "", "Início": t.start_date || "", "Fim": t.end_date || "", "Orçamento": num(t.budget), "Total gasto": texp.filter(e => e.trip_id === t.id).reduce((a, e) => a + num(e.amount), 0) })),
+    "Viagens": trips.map(t => ({ "Viagem": t.name, "Transporte": (TRANSP[t.transport] || [, ""])[1], "Observação": t.notes || "", "Início": t.start_date || "", "Fim": t.end_date || "", "Orçamento": num(t.budget), "Total gasto": texp.filter(e => e.trip_id === t.id).reduce((a, e) => a + num(e.amount), 0) })),
     "Desafios": chs.map(c => ({ "Desafio": c.name, "Dono": c.owner_name || "", "Participa": casa(c) ? "Da casa" : "Individual", "Modelo": CHM[c.model] || c.model, "Início": c.start_date || "", "Total do desafio": chTotal(c), "Guardado": r2(cms.filter(m => m.challenge_id === c.id).reduce((a, m) => a + num(m.amount), 0)), "Marcados": cms.filter(m => m.challenge_id === c.id).length })),
     "Marcações dos desafios": cms.slice().sort((a, b) => a.challenge_id.localeCompare(b.challenge_id) || a.slot - b.slot).map(m => ({ "Desafio": (chs.find(c => c.id === m.challenge_id) || {}).name || "", "Número": m.slot, "Valor": num(m.amount), "Marcado em": (m.created_at || "").slice(0, 10) })),
     "Despesas de viagem": by(texp, "date").map(e => ({ "Viagem": tname[e.trip_id] || "", "Data": e.date || "", "Descrição": e.description, "Valor": num(e.amount), "Categoria": e.category })),

@@ -4,4 +4,4 @@
 4) GitHub: crie o repositorio "financas" (publico), envie todos estes arquivos para a raiz.
 5) Settings > Pages > Deploy from a branch > main > / (root) > Save.
 6) Abra https://SEUUSUARIO.github.io/financas/ , crie sua conta e a familia.
-7) Atualizacoes: rode no SQL Editor, em ordem, os arquivos schema_v2 ... schema_v7 que ainda nao rodou (v7 = desafios).
+7) Atualizacoes: rode no SQL Editor, em ordem, os arquivos schema_v2 ... schema_v8 que ainda nao rodou (v7 = desafios, v8 = transporte da viagem).
